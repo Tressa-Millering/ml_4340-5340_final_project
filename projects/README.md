@@ -8,7 +8,7 @@ One folder per method. Each student is assigned exactly one.
 | [`02_svm`](02_svm/) | Support Vector Machines | Class weights; relate to logistic regression |
 | [`03_adaboost`](03_adaboost/) | AdaBoost | Weak-learner count/complexity; relate to Decision Trees |
 | [`04_gradient_boosting`](04_gradient_boosting/) | Gradient Boosting | Learning rate × estimators × overfitting; vs AdaBoost |
-| [`05_mlp`](05_mlp/) | Multilayer Perceptron | Depth, width, activations; relate to logistic regression |
+| [`05_mlp`](../05_mlp/) | Multilayer Perceptron | Depth, width, activations; relate to logistic regression |
 | [`06_gaussian_processes`](06_gaussian_processes/) | Gaussian Processes | Kernels, hyperparameters, uncertainty; relate to SVM |
 
 

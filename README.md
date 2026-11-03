@@ -12,7 +12,7 @@ This repo provides structure only. You implement the investigation, supporting s
 | [`projects/02_svm`](projects/02_svm/) | Support Vector Machines |
 | [`projects/03_adaboost`](projects/03_adaboost/) | AdaBoost |
 | [`projects/04_gradient_boosting`](projects/04_gradient_boosting/) | Gradient Boosting |
-| [`projects/05_mlp`](projects/05_mlp/) | Multilayer Perceptron (MLP) |
+| [`projects/05_mlp`](05_mlp/) | Multilayer Perceptron (MLP) |
 | [`projects/06_gaussian_processes`](projects/06_gaussian_processes/) | Gaussian Processes |
 
 See [`projects/README.md`](projects/README.md) for objectives, milestones, and rubric.
