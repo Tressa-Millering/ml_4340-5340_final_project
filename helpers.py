@@ -3,6 +3,21 @@ import math
 import matplotlib.pyplot as plt
 import numpy as np
 
+
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.neural_network import MLPClassifier
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import confusion_matrix, f1_score
+
+
+
+# Set seed for reproducibility
+np.random.seed(0)
+
 def axes(x):
     return x
 
@@ -83,3 +98,45 @@ def plotActivationFunctions():
 
     fig.tight_layout()
     plt.show()
+
+
+def load_data():
+    X_train = pd.read_csv('data/p1_swansf.csv', usecols=[col for col in range(15)])
+    y_train = pd.read_csv('data/p1_swansf.csv', usecols=[15])
+
+    X_test = pd.read_csv('data/p3_swansf.csv', usecols=[col for col in range(15)])
+    y_test = pd.read_csv('data/p3_swansf.csv', usecols=[15])
+
+    return X_train, y_train, X_test, y_test
+
+
+
+def standardize_data(X_train, X_std):
+    X_train_means = X_train.mean()
+    X_train_st_devs = X_train.std()
+
+    return (X_std - X_train_means) / X_train_st_devs
+
+
+
+X_train, y_train, X_test, y_test = load_data()
+#
+scaler = StandardScaler()
+scaler.fit(X_train)
+X_train = scaler.transform(X_train)
+
+
+# apply same transformation to test data
+X_test = scaler.transform(X_test)
+#
+# model = MLPClassifier(solver='sgd', alpha=1e-5,
+#                       hidden_layer_sizes=(5, 2), random_state=1)
+#
+# model.fit(X_train, np.ravel(y_train))
+# y_pred = model.predict(X_test)
+#
+# #print each coefficient alongside its label, formatted as a table
+# con_matrix = confusion_matrix(y_test, y_pred);
+#
+# print (con_matrix)
+
