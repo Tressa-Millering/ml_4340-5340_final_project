@@ -14,7 +14,7 @@ from common.metrics import tss, hss
 
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import confusion_matrix, f1_score
+from sklearn.metrics import confusion_matrix, f1_score, log_loss
 from sklearn.utils import compute_sample_weight
 
 # Set seed for reproducibility
@@ -154,42 +154,27 @@ model = MLPClassifier(
         max_iter=EPOCHS,
         tol=0,
         random_state=0
-
-)
-
-print("TRAINING BASE MODEL")
-model.fit(train[0], np.ravel(train[1]))
-val_pred = model.predict(validate[0])
-con_matrix = confusion_matrix(validate[1], val_pred)
-print(con_matrix)
-print(tss(validate[1], val_pred))
-print(hss(validate[1], val_pred))
-
-
-print("TRAINING WEIGHTED MODEL")
-model.fit(train[0], np.ravel(train[1]), sample_weight=compute_sample_weight('balanced', train[1]))
-val_pred = model.predict(validate[0])
-con_matrix = confusion_matrix(validate[1], val_pred)
-print(con_matrix)
-print(tss(validate[1], val_pred))
-print(hss(validate[1], val_pred))
-
-model = MLPClassifier(
-        hidden_layer_sizes=HIDDEN_LAYERS,
-        activation="relu",
-        solver="sgd",
-        alpha=1,
-        batch_size=BATCH_SIZE,
-        learning_rate="constant",
-        learning_rate_init=LEARNING_RATE,
-        momentum=MOMENTUM,
-        max_iter=EPOCHS,
-        tol=0,
-        random_state=0
     )
 
 print("TRAINING REG MODEL")
-model.fit(train[0], np.ravel(train[1]))
+
+loss_history = []
+vloss_history = []
+for i in range(EPOCHS):
+    model.partial_fit(train[0], train[1], classes=[0, 1] if i==0 else None)
+    loss_history.append(log_loss(train[1], model.predict_proba(train[0])))
+    vloss_history.append(log_loss(validate[1], model.predict_proba(validate[0])))
+    # val_pred = model.predict(validate[0])
+
+
+plt.plot(loss_history, label="Train")
+plt.plot(vloss_history, label="Validation")
+plt.xlabel("Epoch")
+plt.ylabel("Log loss")
+plt.legend()
+plt.show()
+
+# model.fit(train[0], np.ravel(train[1]))
 val_pred = model.predict(validate[0])
 con_matrix = confusion_matrix(validate[1], val_pred)
 print(con_matrix)
@@ -197,25 +182,49 @@ print("TSS: ", tss(validate[1], val_pred))
 print("HSS: ",hss(validate[1], val_pred))
 
 
-model = MLPClassifier(
-        hidden_layer_sizes=HIDDEN_LAYERS,
-        activation="relu",
-        solver="sgd",
-        alpha=10,
-        batch_size=BATCH_SIZE,
-        learning_rate="constant",
-        learning_rate_init=LEARNING_RATE,
-        momentum=MOMENTUM,
-        max_iter=EPOCHS,
-        tol=0,
-        random_state=0
-    )
 
-print("TRAINING WEIGHTED AND REGED MODEL")
-model.fit(train[0], np.ravel(train[1]), sample_weight=compute_sample_weight('balanced', train[1]))
-val_pred = model.predict(validate[0])
-con_matrix = confusion_matrix(validate[1], val_pred)
-print(con_matrix)
-print("TSS: ",tss(validate[1], val_pred))
-print("HSS: ",hss(validate[1], val_pred))
+# model = MLPClassifier(
+#         hidden_layer_sizes=HIDDEN_LAYERS,
+#         activation="relu",
+#         solver="sgd",
+#         alpha=1,
+#         batch_size=BATCH_SIZE,
+#         learning_rate="constant",
+#         learning_rate_init=LEARNING_RATE,
+#         momentum=MOMENTUM,
+#         max_iter=EPOCHS,
+#         tol=0,
+#         random_state=0
+#     )
+#
+# print("TRAINING REG MODEL")
+# model.fit(train[0], np.ravel(train[1]))
+# val_pred = model.predict(validate[0])
+# con_matrix = confusion_matrix(validate[1], val_pred)
+# print(con_matrix)
+# print("TSS: ", tss(validate[1], val_pred))
+# print("HSS: ",hss(validate[1], val_pred))
+
+#
+# model = MLPClassifier(
+#         hidden_layer_sizes=HIDDEN_LAYERS,
+#         activation="relu",
+#         solver="sgd",
+#         alpha=10,
+#         batch_size=BATCH_SIZE,
+#         learning_rate="constant",
+#         learning_rate_init=LEARNING_RATE,
+#         momentum=MOMENTUM,
+#         max_iter=EPOCHS,
+#         tol=0,
+#         random_state=0
+#     )
+#
+# print("TRAINING WEIGHTED AND REGED MODEL")
+# model.fit(train[0], np.ravel(train[1]), sample_weight=compute_sample_weight('balanced', train[1]))
+# val_pred = model.predict(validate[0])
+# con_matrix = confusion_matrix(validate[1], val_pred)
+# print(con_matrix)
+# print("TSS: ",tss(validate[1], val_pred))
+# print("HSS: ",hss(validate[1], val_pred))
 
