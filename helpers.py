@@ -1,4 +1,5 @@
 import math
+from asyncio.windows_events import NULL
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -7,11 +8,14 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
+
+from common.metrics import tss, hss
+
+
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import confusion_matrix, f1_score
-
-
+from sklearn.utils import compute_sample_weight
 
 # Set seed for reproducibility
 np.random.seed(0)
@@ -99,42 +103,119 @@ def plotActivationFunctions():
 
 
 def load_data():
-    X_train = pd.read_csv('data/p1_swansf.csv', usecols=[col for col in range(15)])
-    y_train = pd.read_csv('data/p1_swansf.csv', usecols=[15])
+    df = pd.read_csv('data/p1_swansf.csv')
+    Xtr, ytr = df.iloc[:, :15].to_numpy(dtype=float), df.iloc[:, 15].to_numpy()
 
-    X_test = pd.read_csv('data/p3_swansf.csv', usecols=[col for col in range(15)])
-    y_test = pd.read_csv('data/p3_swansf.csv', usecols=[15])
+    df = pd.read_csv('data/p2_swansf.csv')
+    Xva, yva = df.iloc[:, :15].to_numpy(dtype=float), df.iloc[:, 15].to_numpy()
 
-    return X_train, y_train, X_test, y_test
+    df = pd.read_csv('data/p3_swansf.csv')
+    Xts, yts = df.iloc[:, :15].to_numpy(dtype=float), df.iloc[:, 15].to_numpy()
 
-
-
-def standardize_data(X_train, X_std):
-    X_train_means = X_train.mean()
-    X_train_st_devs = X_train.std()
-
-    return (X_std - X_train_means) / X_train_st_devs
+    return [Xtr, ytr], [Xva, yva], [Xts, yts]
 
 
-
-X_train, y_train, X_test, y_test = load_data()
-#
-scaler = StandardScaler()
-scaler.fit(X_train)
-X_train = scaler.transform(X_train)
+def standardize_data(to_fit, reference=None):
+    if (reference is None):
+        reference = to_fit
 
 
-# apply same transformation to test data
-X_test = scaler.transform(X_test)
-#
-# model = MLPClassifier(solver='sgd', alpha=1e-5,
-#                       hidden_layer_sizes=(5, 2), random_state=1)
-#
-# model.fit(X_train, np.ravel(y_train))
-# y_pred = model.predict(X_test)
-#
-# #print each coefficient alongside its label, formatted as a table
-# con_matrix = confusion_matrix(y_test, y_pred);
-#
-# print (con_matrix)
+
+    means = reference.mean(axis=0)
+    sdvs = reference.std(axis=0)
+
+    return (to_fit - means) / sdvs
+
+
+
+train, validate, test = load_data()
+
+scaler = StandardScaler().fit(train[0])
+train[0], validate[0], test[0] = scaler.transform(train[0]), scaler.transform(validate[0]), scaler.transform(test[0])
+
+
+
+
+HIDDEN_LAYERS = (128, 128)
+LEARNING_RATE = 0.01
+MOMENTUM = 0.9
+BATCH_SIZE = 256
+EPOCHS = 200
+
+model = MLPClassifier(
+        hidden_layer_sizes=HIDDEN_LAYERS,
+        activation="relu",
+        solver="sgd",
+        alpha=0,
+        batch_size=BATCH_SIZE,
+        learning_rate="constant",
+        learning_rate_init=LEARNING_RATE,
+        momentum=MOMENTUM,
+        max_iter=EPOCHS,
+        tol=0,
+        random_state=0
+
+)
+
+print("TRAINING BASE MODEL")
+model.fit(train[0], np.ravel(train[1]))
+val_pred = model.predict(validate[0])
+con_matrix = confusion_matrix(validate[1], val_pred)
+print(con_matrix)
+print(tss(validate[1], val_pred))
+print(hss(validate[1], val_pred))
+
+
+print("TRAINING WEIGHTED MODEL")
+model.fit(train[0], np.ravel(train[1]), sample_weight=compute_sample_weight('balanced', train[1]))
+val_pred = model.predict(validate[0])
+con_matrix = confusion_matrix(validate[1], val_pred)
+print(con_matrix)
+print(tss(validate[1], val_pred))
+print(hss(validate[1], val_pred))
+
+model = MLPClassifier(
+        hidden_layer_sizes=HIDDEN_LAYERS,
+        activation="relu",
+        solver="sgd",
+        alpha=1,
+        batch_size=BATCH_SIZE,
+        learning_rate="constant",
+        learning_rate_init=LEARNING_RATE,
+        momentum=MOMENTUM,
+        max_iter=EPOCHS,
+        tol=0,
+        random_state=0
+    )
+
+print("TRAINING REG MODEL")
+model.fit(train[0], np.ravel(train[1]))
+val_pred = model.predict(validate[0])
+con_matrix = confusion_matrix(validate[1], val_pred)
+print(con_matrix)
+print("TSS: ", tss(validate[1], val_pred))
+print("HSS: ",hss(validate[1], val_pred))
+
+
+model = MLPClassifier(
+        hidden_layer_sizes=HIDDEN_LAYERS,
+        activation="relu",
+        solver="sgd",
+        alpha=10,
+        batch_size=BATCH_SIZE,
+        learning_rate="constant",
+        learning_rate_init=LEARNING_RATE,
+        momentum=MOMENTUM,
+        max_iter=EPOCHS,
+        tol=0,
+        random_state=0
+    )
+
+print("TRAINING WEIGHTED AND REGED MODEL")
+model.fit(train[0], np.ravel(train[1]), sample_weight=compute_sample_weight('balanced', train[1]))
+val_pred = model.predict(validate[0])
+con_matrix = confusion_matrix(validate[1], val_pred)
+print(con_matrix)
+print("TSS: ",tss(validate[1], val_pred))
+print("HSS: ",hss(validate[1], val_pred))
 
