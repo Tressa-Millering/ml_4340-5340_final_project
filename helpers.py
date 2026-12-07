@@ -1,13 +1,6 @@
-import math
-from asyncio.windows_events import NULL
-
-import matplotlib.pyplot as plt
-import numpy as np
-
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import seaborn as sns
 
 from common.metrics import tss, hss
 
@@ -19,9 +12,6 @@ from sklearn.utils import compute_sample_weight
 
 # Set seed for reproducibility
 np.random.seed(0)
-
-def axes(x):
-    return x
 
 def sigmoid(x):
     return 1 / (1 + np.exp(-x))
@@ -103,13 +93,13 @@ def plotActivationFunctions():
 
 
 def load_data():
-    df = pd.read_csv('data/p1_swansf.csv')
+    df = pd.read_csv('../data/p1_swansf.csv')
     Xtr, ytr = df.iloc[:, :15].to_numpy(dtype=float), df.iloc[:, 15].to_numpy()
 
-    df = pd.read_csv('data/p2_swansf.csv')
+    df = pd.read_csv('../data/p2_swansf.csv')
     Xva, yva = df.iloc[:, :15].to_numpy(dtype=float), df.iloc[:, 15].to_numpy()
 
-    df = pd.read_csv('data/p3_swansf.csv')
+    df = pd.read_csv('../data/p3_swansf.csv')
     Xts, yts = df.iloc[:, :15].to_numpy(dtype=float), df.iloc[:, 15].to_numpy()
 
     return [Xtr, ytr], [Xva, yva], [Xts, yts]
@@ -128,103 +118,87 @@ def standardize_data(to_fit, reference=None):
 
 
 
-train, validate, test = load_data()
+def run_experiment():
+    fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(2, 2, figsize=(10, 10))
+    fig.suptitle("Loss over Epochs")
+    fig.supxlabel("Epochs")
+    fig.supylabel("Loss")
 
-scaler = StandardScaler().fit(train[0])
-train[0], validate[0], test[0] = scaler.transform(train[0]), scaler.transform(validate[0]), scaler.transform(test[0])
+    train, validate, test = load_data()
 
+    HIDDEN_LAYERS = (256, 256)
+    LEARNING_RATE = 0.01
+    MOMENTUM = 0.9
+    BATCH_SIZE = 256
+    EPOCHS = 100
+    TOLERANCE = 0
 
+    SEEDS = 2
 
+    MODELS = {
+        "Base Model":                      {"alpha": 0, "sample_weights": None, "figure": ax1},
+        "Model with Class Weights":        {"alpha": 0, "sample_weights": compute_sample_weight('balanced', train[1]), "figure": ax2},
+        "Model with L2 Regularization":    {"alpha": 1, "sample_weights": None, "figure": ax3},
+        "Model with L2 and Class Weights": {"alpha": 10, "sample_weights": compute_sample_weight('balanced', train[1]), "figure": ax4},
+    }
 
-HIDDEN_LAYERS = (128, 128)
-LEARNING_RATE = 0.01
-MOMENTUM = 0.9
-BATCH_SIZE = 256
-EPOCHS = 200
+    sw = compute_sample_weight('balanced', train[1])
+    for i in sw:
+        print(i)
 
-model = MLPClassifier(
-        hidden_layer_sizes=HIDDEN_LAYERS,
-        activation="relu",
-        solver="sgd",
-        alpha=0,
-        batch_size=BATCH_SIZE,
-        learning_rate="constant",
-        learning_rate_init=LEARNING_RATE,
-        momentum=MOMENTUM,
-        max_iter=EPOCHS,
-        tol=0,
-        random_state=0
-    )
-
-print("TRAINING REG MODEL")
-
-loss_history = []
-vloss_history = []
-for i in range(EPOCHS):
-    model.partial_fit(train[0], train[1], classes=[0, 1] if i==0 else None)
-    loss_history.append(log_loss(train[1], model.predict_proba(train[0])))
-    vloss_history.append(log_loss(validate[1], model.predict_proba(validate[0])))
-    # val_pred = model.predict(validate[0])
+    scaler = StandardScaler().fit(train[0])
+    train[0], validate[0], test[0] = scaler.transform(train[0]), scaler.transform(validate[0]), scaler.transform(test[0])
 
 
-plt.plot(loss_history, label="Train")
-plt.plot(vloss_history, label="Validation")
-plt.xlabel("Epoch")
-plt.ylabel("Log loss")
-plt.legend()
-plt.show()
+    for m, params in MODELS.items():
+        exp_loss = [0 for i in range(EPOCHS)]
+        exp_vloss = [0 for i in range(EPOCHS)]
+        AveTSS = 0
+        AveHSS = 0
+        print(f"METRICS FOR {m}")
 
-# model.fit(train[0], np.ravel(train[1]))
-val_pred = model.predict(validate[0])
-con_matrix = confusion_matrix(validate[1], val_pred)
-print(con_matrix)
-print("TSS: ", tss(validate[1], val_pred))
-print("HSS: ",hss(validate[1], val_pred))
+        for seed in range(SEEDS):
+            loss_history = []
+            vloss_history = []
+
+            model = MLPClassifier(
+                    hidden_layer_sizes=HIDDEN_LAYERS,
+                    solver="sgd",
+                    alpha=params["alpha"],
+                    batch_size=BATCH_SIZE,
+                    learning_rate_init=LEARNING_RATE,
+                    momentum=MOMENTUM,
+                    max_iter=EPOCHS,
+                    tol=TOLERANCE,
+                    random_state=seed
+                )
+
+            for i in range(EPOCHS):
+                model.partial_fit(train[0], train[1], classes=[0, 1] if i==0 else None, sample_weight=params["sample_weights"])
+                loss_history.append(log_loss(train[1], model.predict_proba(train[0])))
+                vloss_history.append(log_loss(validate[1], model.predict_proba(validate[0])))
+                exp_loss[i] += loss_history[i]
+                exp_vloss[i] += vloss_history[i]
+
+            params["figure"].plot(loss_history, color='#DAEDF7')
+            params["figure"].plot(vloss_history, color='#FFCCCC')
+
+            val_pred = model.predict(validate[0])
+            con_matrix = confusion_matrix(validate[1], val_pred)
+
+        exp_loss = [x / SEEDS for x in exp_loss]
+        exp_vloss = [x / SEEDS for x in exp_vloss]
+        params["figure"].plot(exp_loss, label="Expected Training Loss", color='#0000FF')
+        params["figure"].plot(exp_vloss, label="Expected Validation Loss", color='#FF0000')
+        params["figure"].legend()
+
+        print(con_matrix)
+        print("TSS: ", tss(validate[1], val_pred))
+        print("HSS: ", hss(validate[1], val_pred))
+        print()
 
 
 
-# model = MLPClassifier(
-#         hidden_layer_sizes=HIDDEN_LAYERS,
-#         activation="relu",
-#         solver="sgd",
-#         alpha=1,
-#         batch_size=BATCH_SIZE,
-#         learning_rate="constant",
-#         learning_rate_init=LEARNING_RATE,
-#         momentum=MOMENTUM,
-#         max_iter=EPOCHS,
-#         tol=0,
-#         random_state=0
-#     )
-#
-# print("TRAINING REG MODEL")
-# model.fit(train[0], np.ravel(train[1]))
-# val_pred = model.predict(validate[0])
-# con_matrix = confusion_matrix(validate[1], val_pred)
-# print(con_matrix)
-# print("TSS: ", tss(validate[1], val_pred))
-# print("HSS: ",hss(validate[1], val_pred))
-
-#
-# model = MLPClassifier(
-#         hidden_layer_sizes=HIDDEN_LAYERS,
-#         activation="relu",
-#         solver="sgd",
-#         alpha=10,
-#         batch_size=BATCH_SIZE,
-#         learning_rate="constant",
-#         learning_rate_init=LEARNING_RATE,
-#         momentum=MOMENTUM,
-#         max_iter=EPOCHS,
-#         tol=0,
-#         random_state=0
-#     )
-#
-# print("TRAINING WEIGHTED AND REGED MODEL")
-# model.fit(train[0], np.ravel(train[1]), sample_weight=compute_sample_weight('balanced', train[1]))
-# val_pred = model.predict(validate[0])
-# con_matrix = confusion_matrix(validate[1], val_pred)
-# print(con_matrix)
-# print("TSS: ",tss(validate[1], val_pred))
-# print("HSS: ",hss(validate[1], val_pred))
+    fig.tight_layout()
+    plt.show()
 
