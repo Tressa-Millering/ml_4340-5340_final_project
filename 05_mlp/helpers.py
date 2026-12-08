@@ -126,33 +126,33 @@ def run_experiment():
 
     train, validate, test = load_data()
 
-    HIDDEN_LAYERS = (256, 256)
+    # HIDDEN_LAYERS = (64, 64, 64, 64, 64, 64)
+    HIDDEN_LAYERS = (3,3,3,3)
     LEARNING_RATE = 0.01
-    MOMENTUM = 0.9
+    MOMENTUM = 0
     BATCH_SIZE = 256
-    EPOCHS = 100
+    EPOCHS = 200
     TOLERANCE = 0
 
-    SEEDS = 2
+    SEEDS = 50
+
+    data = [train, validate, test]
+    model_list = []
 
     MODELS = {
         "Base Model":                      {"alpha": 0, "sample_weights": None, "figure": ax1},
-        "Model with Class Weights":        {"alpha": 0, "sample_weights": compute_sample_weight('balanced', train[1]), "figure": ax2},
-        "Model with L2 Regularization":    {"alpha": 1, "sample_weights": None, "figure": ax3},
-        "Model with L2 and Class Weights": {"alpha": 10, "sample_weights": compute_sample_weight('balanced', train[1]), "figure": ax4},
+        # "Model with Class Weights":        {"alpha": 0, "sample_weights": compute_sample_weight('balanced', train[1]), "figure": ax2},
+        # "Model with L2 Regularization":    {"alpha": 1, "sample_weights": None, "figure": ax3},
+        # "Model with L2 and Class Weights": {"alpha": 10, "sample_weights": compute_sample_weight('balanced', train[1]), "figure": ax4},
     }
-
-    sw = compute_sample_weight('balanced', train[1])
-    for i in sw:
-        print(i)
 
     scaler = StandardScaler().fit(train[0])
     train[0], validate[0], test[0] = scaler.transform(train[0]), scaler.transform(validate[0]), scaler.transform(test[0])
 
-
+    upper_lim = 0
     for m, params in MODELS.items():
-        exp_loss = [0 for i in range(EPOCHS)]
-        exp_vloss = [0 for i in range(EPOCHS)]
+        exp_loss = [0 for _ in range(EPOCHS)]
+        exp_vloss = [0 for _ in range(EPOCHS)]
         AveTSS = 0
         AveHSS = 0
         print(f"METRICS FOR {m}")
@@ -183,6 +183,10 @@ def run_experiment():
             params["figure"].plot(loss_history, color='#DAEDF7')
             params["figure"].plot(vloss_history, color='#FFCCCC')
 
+            upper_lim = max(upper_lim, max(loss_history), max(vloss_history))
+            params["figure"].set_ylim(0, upper_lim*1.1)
+
+            model_list.append(model)
             val_pred = model.predict(validate[0])
             con_matrix = confusion_matrix(validate[1], val_pred)
 
@@ -201,4 +205,4 @@ def run_experiment():
 
     fig.tight_layout()
     plt.show()
-
+    return data, model_list
