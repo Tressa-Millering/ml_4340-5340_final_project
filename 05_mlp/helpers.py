@@ -108,26 +108,23 @@ def get_data():
 
 def get_hyperparams():
     hyperparams = {
-    # 'HIDDEN_LAYERS': (64,64,64,64,64,64),
-    'HIDDEN_LAYERS': (3,3,3,3),
-    # 'HIDDEN_LAYERS': (256, 256),
+    'HIDDEN_LAYERS': (256, 256),
     'LEARNING_RATE':  0.01,
-    'MOMENTUM':  0,
     'EPOCHS':  200,
     'SEEDS': 1,
     }
 
     return hyperparams
 
-def get_models(type, train, val, lve_axes):
+def get_models(type, train, lve_axes):
     sw = compute_sample_weight('balanced', train[1])
 
     if type==1:
         return {
-            "Base Model":                      {"alpha": 0,  "sw": None, "figure": lve_axes[0, 0]},
-            "Model with Class Weights":        {"alpha": 0,  "sw": sw,   "figure": lve_axes[1, 0]},
-            "Model with L2 Regularization":    {"alpha": 1,  "sw": None, "figure": lve_axes[0, 1]},
-            "Model with L2 and Class Weights": {"alpha": 10, "sw": sw,   "figure": lve_axes[1, 1]},
+            "Base Model":                      {"alpha": 0,    "sw": None, "figure": lve_axes[0, 0]},
+            "Model with Class Weights":        {"alpha": 0,    "sw": sw,   "figure": lve_axes[1, 0]},
+            "Model with L2 Regularization":    {"alpha": 0.1,  "sw": None, "figure": lve_axes[0, 1]},
+            "Model with L2 and Class Weights": {"alpha": 0.01, "sw": sw,   "figure": lve_axes[1, 1]},
         }
 
     elif type==2:
@@ -185,17 +182,46 @@ def plot_metric_bars(titles, train_stats, val_stats, nrows, ncols, figsize):
     fig.tight_layout()
     plt.show()
 
+def plot_confusion_matrices(titles, conmats, split_name, nrows=2, ncols=2, figsize=(10, 9)):
+    class_labels = ["0", "1"]
 
+    fig, axes = plt.subplots(nrows, ncols, figsize=figsize)
+    axes = np.atleast_1d(axes).ravel()
 
+    for ax, title, cm in zip(axes, titles, conmats):
+        cm = np.asarray(cm, dtype=float)
 
+        im = ax.imshow(cm, cmap="Blues", vmin=0, vmax=cm.max())
 
+        for i in range(2):
+            for j in range(2):
+                value = cm[i, j]
+                text = f"{value:.0f}"
+                color = "white" if value > cm.max() / 2 else "black"
+                ax.text(j, i, text, ha="center", va="center", color=color, fontsize=12)
+
+        ax.set_title(title)
+        ax.set_xticks([0, 1])
+        ax.set_yticks([0, 1])
+        ax.set_xticklabels(class_labels)
+        ax.set_yticklabels(class_labels)
+        ax.set_xlabel("Predicted Label")
+        ax.set_ylabel("True Label")
+        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+
+    for ax in axes[len(titles):]:
+        ax.set_visible(False)
+
+    fig.suptitle(f"Confusion Matrices ({split_name})")
+    fig.tight_layout()
+    plt.show()
 
 
 def run_experiment(type=1, debug=False):
     if  type==1:
-        lve_fig, lve_axes = plt.subplots(2, 2, figsize=(10, 10), sharey=True)
+        lve_fig, lve_axes = plt.subplots(2, 2, figsize=(10, 10), sharex=True)
     elif type==2:
-        lve_fig, lve_axes = plt.subplots(2, 5, figsize=(20, 8), sharey=True)
+        lve_fig, lve_axes = plt.subplots(2, 5, figsize=(20, 8), sharex=True)
     else:
         print("Invalid experiment type.")
         return
@@ -205,7 +231,7 @@ def run_experiment(type=1, debug=False):
     lve_fig.supylabel("Log Loss")
 
     train, validate, test = get_data()
-    models = get_models(type, train, validate, lve_axes)
+    models = get_models(type, train, lve_axes)
     fixed_params = get_hyperparams()
 
     train_tss_per = []
@@ -250,7 +276,6 @@ def run_experiment(type=1, debug=False):
                     solver="sgd",
                     alpha=unfixed_params["alpha"],
                     learning_rate_init=fixed_params['LEARNING_RATE'],
-                    momentum=fixed_params['MOMENTUM'],
                     random_state=seed
                 )
 
@@ -283,7 +308,7 @@ def run_experiment(type=1, debug=False):
             ave_hss_val += hss(validate[1], val_pred)
             ave_f1_val += f1_score(validate[1], val_pred, zero_division=0)
 
-        unfixed_params["figure"].set_xlim(min(fixed_params['EPOCHS']-1, 15), fixed_params['EPOCHS']-1)
+        # unfixed_params["figure"].set_xlim(min(fixed_params['EPOCHS']-1, 15), fixed_params['EPOCHS']-1)
 
         if fixed_params['SEEDS'] > 1:
             loss_history = [x / fixed_params['SEEDS'] for x in loss_history]     #not np arrays so need to do it this way
@@ -321,5 +346,125 @@ def run_experiment(type=1, debug=False):
 
     if type == 1:
         plot_metric_bars(list(models.keys()), train_stats, val_stats, 2, 2, (10, 8))
+        plot_confusion_matrices(list(models.keys()), train_conmat_per, "Train")
+        plot_confusion_matrices(list(models.keys()), val_conmat_per, "Validation")
     else:
         plot_metric_bars(list(models.keys()), train_stats, val_stats, 2, 5, (22, 8))
+
+
+def run_final_test():
+
+    lve_fig, lve_axes = plt.subplots(2, 2, figsize=(10, 10), sharex=True)
+
+    lve_fig.suptitle("Log Loss over Epochs")
+    lve_fig.supxlabel("Epochs")
+    lve_fig.supylabel("Log Loss")
+
+    train, validate, test = get_data()
+
+    models = get_models(1, train, lve_axes)
+    fixed_params = get_hyperparams()
+
+
+    val_tss_per = []
+    val_hss_per = []
+    val_f1_per = []
+
+    test_tss_per = []
+    test_hss_per = []
+    test_conmat_per = []
+    test_f1_per = []
+
+    for title, unfixed_params in models.items():
+        unfixed_params['figure'].set_title(title)
+
+        ave_tss_val = 0
+        ave_hss_val = 0
+        ave_f1_val = 0
+
+        ave_conmat_test = 0
+        ave_tss_test = 0
+        ave_hss_test = 0
+        ave_f1_test = 0
+
+        vloss_history = [0 for _ in range(fixed_params['EPOCHS'])]
+        tloss_history = [0 for _ in range(fixed_params['EPOCHS'])]
+
+        for seed in range(fixed_params['SEEDS']):
+            vsloss_hist = []
+            tsloss_hist = []
+
+            model = MLPClassifier(
+                    hidden_layer_sizes=fixed_params['HIDDEN_LAYERS'],
+                    solver="sgd",
+                    alpha=unfixed_params["alpha"],
+                    learning_rate_init=fixed_params['LEARNING_RATE'],
+                    random_state=seed
+                )
+
+            for i in range(fixed_params['EPOCHS']):
+                model.partial_fit(train[0], train[1], classes=[0, 1] if i==0 else None, sample_weight=unfixed_params["sw"])
+                vsloss_hist.append(log_loss(validate[1], model.predict_proba(validate[0])))
+                tsloss_hist.append(log_loss(test[1], model.predict_proba(test[0])))
+                vloss_history[i] += vsloss_hist[i]
+                tloss_history[i] += tsloss_hist[i]
+
+
+            if fixed_params['SEEDS'] > 1:
+                unfixed_params["figure"].plot(vsloss_hist, color='#FFCCCC')
+                unfixed_params["figure"].plot(tsloss_hist, color='#B5FCB5')
+
+            val_pred = model.predict(validate[0])
+
+            ave_tss_val += tss(validate[1], val_pred)
+            ave_hss_val += hss(validate[1], val_pred)
+            ave_f1_val += f1_score(validate[1], val_pred, zero_division=0)
+
+            test_pred = model.predict(test[0])
+
+            ave_conmat_test += confusion_matrix(test[1], test_pred, labels=[0, 1])
+            ave_tss_test += tss(test[1], test_pred)
+            ave_hss_test += hss(test[1], test_pred)
+            ave_f1_test += f1_score(test[1], test_pred, zero_division=0)
+
+        unfixed_params["figure"].set_xlim(min(fixed_params['EPOCHS']-1, 15), fixed_params['EPOCHS']-1)
+
+        if fixed_params['SEEDS'] > 1:
+            tloss_history = [x / fixed_params['SEEDS'] for x in tloss_history]     #not np arrays so need to do it this way
+            vloss_history = [x / fixed_params['SEEDS'] for x in vloss_history]
+
+            ave_tss_val /= fixed_params['SEEDS']
+            ave_hss_val /= fixed_params['SEEDS']
+            ave_f1_val /= fixed_params['SEEDS']
+
+            ave_conmat_test = ave_conmat_test / fixed_params['SEEDS']
+            ave_tss_test /= fixed_params['SEEDS']
+            ave_hss_test /= fixed_params['SEEDS']
+            ave_f1_test /= fixed_params['SEEDS']
+
+
+        val_tss_per.append(ave_tss_val)
+        val_hss_per.append(ave_hss_val)
+        val_f1_per.append(ave_f1_val)
+
+        test_conmat_per.append(ave_conmat_test)
+        test_tss_per.append(ave_tss_test)
+        test_hss_per.append(ave_hss_test)
+        test_f1_per.append(ave_f1_test)
+
+        unfixed_params["figure"].plot(vloss_history, label="Expected Validation Loss", color='#FF0000')
+        unfixed_params["figure"].plot(tloss_history, label="Expected Test Loss", color='#00FF00')
+
+        unfixed_params["figure"].legend()
+
+    lve_fig.tight_layout()
+    plt.show()
+
+    val_stats   = list(zip(val_tss_per,   val_hss_per,   val_f1_per))
+    test_stats   = list(zip(test_tss_per,   test_hss_per,   test_f1_per))
+
+
+    plot_metric_bars(list(models.keys()), val_stats, test_stats, 2, 2, (10, 8))
+    plot_confusion_matrices(list(models.keys()), test_conmat_per, "Test")
+
+
